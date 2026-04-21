@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MED-LENS · Medical Assistant</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Font Awesome -->
+  <link href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" rel="stylesheet" />
+  <!-- Custom -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<div class="chat-wrapper">
+  <!-- ── Header ───────────────────────────────── -->
+  <div class="chat-header">
+    <div class="bot-avatar">
+      <img src="https://cdn-icons-png.flaticon.com/512/387/387569.png" alt="Bot" />
+      <span class="status-dot"></span>
+    </div>
+    <div class="header-info">
+      <h6>MED-LENS</h6>
+      <small>Medical Knowledge Assistant</small>
+    </div>
+    <div class="header-actions ms-auto d-flex gap-2">
+    <a href="/upload" class="btn btn-sm btn-outline-light" title="Upload PDF">
+        <i class="fas fa-upload"></i>
+    </a>
+    <button onclick="deleteUpload()" class="btn btn-sm btn-outline-warning" title="Delete uploaded PDF">
+        <i class="fas fa-file-excel"></i>
+    </button>
+    <a href="/clear" class="btn btn-sm btn-outline-danger" title="Clear chat">
+        <i class="fas fa-trash-alt"></i>
+    </a>
+</div>
+  </div>
+
+  <!-- ── Message body ──────────────────────────── -->
+  <div class="chat-body" id="chatBody">
+
+    <!-- Welcome bubble -->
+    <div class="message bot-message">
+      <img src="https://cdn-icons-png.flaticon.com/512/387/387569.png" class="msg-avatar" alt="Bot" />
+      <div class="bubble">
+        👋 Hello! I'm <strong>MED-LENS</strong>, your medical knowledge assistant.<br/>
+        Ask me anything about symptoms, conditions, treatments, or medications —
+        I'll answer using the medical knowledge base.
+        <br/><br/>
+        <em>Want to ask about your own document?
+          <a href="/upload">Upload a PDF</a>.</em>
+      </div>
+    </div>
+
+    <!-- Session history (rendered server-side on page load) -->
+    {% for msg in chat_history %}
+      {% if msg.role == "user" %}
+        <div class="message user-message">
+          <div class="bubble">{{ msg.content }}</div>
+          <img src="https://i.ibb.co/d5b84Xw/Untitled-design.png" class="msg-avatar" alt="You" />
+        </div>
+      {% else %}
+        <div class="message bot-message">
+          <img src="https://cdn-icons-png.flaticon.com/512/387/387569.png" class="msg-avatar" alt="Bot" />
+          <div class="bubble">{{ msg.content | replace('\n', '<br>') | safe }}</div>
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <!-- ── Input bar ─────────────────────────────── -->
+  <div class="chat-footer">
+    <div class="input-row">
+      <input
+        id="msgInput"
+        type="text"
+        placeholder="Ask a medical question…"
+        autocomplete="off"
+      />
+      <button id="sendBtn" title="Send">
+        <i class="fas fa-paper-plane"></i>
+      </button>
+    </div>
+    <p class="disclaimer">
+      ⚠️ MED-LENS is for informational purposes only. Always consult a qualified
+      healthcare professional for medical advice.
+    </p>
+  </div>
+</div>
+
+<script>
+  const chatBody = document.getElementById("chatBody");
+  const msgInput = document.getElementById("msgInput");
+  const sendBtn  = document.getElementById("sendBtn");
+
+  function scrollBottom() {
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+  scrollBottom();
+
+  function addMessage(role, lines) {
+    const isUser = role === "user";
+    const div = document.createElement("div");
+    div.className = `message ${isUser ? "user-message" : "bot-message"}`;
+
+    const content = Array.isArray(lines) ? lines.join("<br/>") : lines;
+
+    div.innerHTML = isUser
+      ? `<div class="bubble">${content}</div>
+         <img src="https://i.ibb.co/d5b84Xw/Untitled-design.png" class="msg-avatar" alt="You"/>`
+      : `<img src="https://cdn-icons-png.flaticon.com/512/387/387569.png" class="msg-avatar" alt="Bot"/>
+         <div class="bubble">${content}</div>`;
+
+    chatBody.appendChild(div);
+    scrollBottom();
+  }
+
+  function addTypingIndicator() {
+    const div = document.createElement("div");
+    div.className = "message bot-message typing-indicator";
+    div.id = "typing";
+    div.innerHTML = `
+      <img src="https://cdn-icons-png.flaticon.com/512/387/387569.png" class="msg-avatar" alt="Bot"/>
+      <div class="bubble"><span></span><span></span><span></span></div>`;
+    chatBody.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  async function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text) return;
+
+    addMessage("user", text);
+    msgInput.value = "";
+    sendBtn.disabled = true;
+
+    const typing = addTypingIndicator();
+
+    try {
+      const res  = await fetch("/get", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body:    `msg=${encodeURIComponent(text)}`,
+      });
+      const data = await res.json();
+      typing.remove();
+      addMessage("bot", data.output);
+    } catch (err) {
+      typing.remove();
+      addMessage("bot", ["⚠️ Something went wrong. Please try again."]);
+    } finally {
+      sendBtn.disabled = false;
+      msgInput.focus();
+    }
+  }
+
+  sendBtn.addEventListener("click", sendMessage);
+  msgInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+
+  async function deleteUpload() {
+    if (!confirm("Delete your uploaded PDF from the knowledge base?")) return;
+    const res  = await fetch("/delete-upload");
+    const data = await res.json();
+    alert(data.message);
+    window.location.reload();
+  }
+</script>
+</body>
+</html>

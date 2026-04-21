@@ -1,0 +1,15 @@
+langchain
+langchain-core
+langchain-community
+langchain-text-splitters
+langchain-pinecone
+langchain-groq
+groq
+sentence-transformers
+huggingface-hub
+pinecone
+pypdf
+flask
+python-dotenv
+werkzeug
+-e .
